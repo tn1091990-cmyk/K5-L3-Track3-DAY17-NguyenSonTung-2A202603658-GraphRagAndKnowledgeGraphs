@@ -45,8 +45,48 @@ def heading_chunks(page: dict, max_chars: int = 2000) -> list[dict]:
         most ~max_chars, each piece keeping the same breadcrumb.
       * Chunk text = breadcrumb + "\\n\\n" + body. Use _chunk() to build the dict.
     """
-    # Part 2 — TODO: walk the lines, track the heading path, flush a chunk per section
-    raise NotImplementedError("TODO(Part 2): walk the lines, track the heading path, flush a chunk per section")
+    chunks = []
+    path = []
+    paragraphs = []
+    lines = []
+    in_code = False
+
+    def end_paragraph():
+        text = "\n".join(lines).strip()
+        if text:
+            paragraphs.append(text)
+        lines.clear()
+
+    def end_section():
+        end_paragraph()
+        breadcrumb = " > ".join([page["title"], *(title for _, title in path)])
+        piece = ""
+        for paragraph in paragraphs:
+            if piece and len(piece) + len(paragraph) + 2 > max_chars:
+                chunks.append(_chunk(page, len(chunks), breadcrumb, f"{breadcrumb}\n\n{piece}"))
+                piece = ""
+            piece = f"{piece}\n\n{paragraph}" if piece else paragraph
+        if piece:
+            chunks.append(_chunk(page, len(chunks), breadcrumb, f"{breadcrumb}\n\n{piece}"))
+        paragraphs.clear()
+
+    for line in page["markdown"].splitlines():
+        heading = _HEADING.match(line) if not in_code else None
+        if heading:
+            end_section()
+            level = len(heading[1])
+            while path and path[-1][0] >= level:
+                path.pop()
+            if level > 1:
+                path.append((level, heading[2].strip()))
+        elif not in_code and not line.strip():
+            end_paragraph()
+        else:
+            lines.append(line)
+            if _FENCE.match(line.lstrip()):
+                in_code = not in_code
+    end_section()
+    return chunks
 
 
 def _chunk(page: dict, i: int, breadcrumb: str, text: str) -> dict:
